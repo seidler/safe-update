@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 [project]
 authors = [{name = "ChatGPT (OpenAI)"}]
 name = "safe-update"
-version = "1.0.0"
+version = "1.1.0"
 requires-python = ">=3.11"
 [project.scripts]
 safe-update = "safe_update.cli:main"

@@ -1,4 +1,4 @@
-# safe-update 1.0.0
+# safe-update 1.1.0
 
 **Author of the initial implementation:** ChatGPT (OpenAI), AI-assisted software development.
 
@@ -33,3 +33,22 @@ git commit -m "Initial safe-update 1.0.0 prototype"
 ```
 
 License selection is pending maintainer confirmation. Add a license before public release.
+
+## Version 1.1.0
+
+The executable `safe-update` can be called by absolute path or through a symlink
+from any directory. No PYTHONPATH is necessary. For an independent installation,
+use `python3 -m venv ~/.local/share/safe-update-venv` and install the project
+with that environment's pip, then link its bin/safe-update into ~/.local/bin.
+Remove that link and dedicated environment to uninstall. Never run a user-owned
+installation as root. For metadata refresh prefer `sudo zypper refresh` separately.
+
+New options: `--dry-run`, `--json`, `--refresh`. Configuration precedence:
+explicit --config, user XDG config (non-root only), /etc/safe-update, bundled profile.
+Dry-run preserves existing locks and refuses ambiguous candidate editions. It
+may therefore be blocked by locks. It does not install or remove RPMs. Solver
+XML validation is experimental and tested only with synthetic fixtures; unknown
+structures are rejected. No kernel ABI or installed vendor validation is provided.
+The locks XML is captured for inspection, not interpreted as authorization.
+Exit 4 means simulation blocked or exact plan not verified; 0 never authorizes
+installation. A no-candidate dry-run does not invoke the solver.
