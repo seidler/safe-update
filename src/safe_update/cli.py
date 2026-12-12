@@ -11,6 +11,7 @@ from . import __version__
 from .config import load
 from .consistency import analyze
 from .backends import zypper
+from .preflight import conflicts, lock_hits
 from .transaction import plan, simulate
 
 def fmt(v):
@@ -45,12 +46,16 @@ def lock_names(xml):
     if any(m.get('type') in ('error','warning') for m in root.iter('message')):
         return None
     lists = list(root.iter('lock-list')) + list(root.iter('locks'))
-    if not lists:
+    if len(lists) != 1 or any(n.tag != 'lock' for n in lists[0]):
         return None
-    entries = [n for listing in lists for n in listing.findall('lock')]
-    names = [n.get('name') or n.findtext('name') for n in entries]
-    if any(not n for n in names) or (not entries and any(list(x) for x in lists)):
-        return None
+    names = []
+    for entry in lists[0]:
+        values = [n.text for n in entry.findall('name')]
+        if 'name' in entry.attrib:
+            values.append(entry.get('name'))
+        if not values or any(not v or not v.strip() for v in values):
+            return None
+        names.extend(values)
     return sorted(set(names))
 
 def main(argv=None):
@@ -75,6 +80,9 @@ def main(argv=None):
                 raise ValueError('Refresh requires root; run sudo zypper refresh separately')
             zypper.run(['zypper','--non-interactive','refresh'])
         installed = zypper.installed(names,arch)
+        # Include only installed driver metapackages, never CUDA toolkit versions.
+        cuda = sorted({p.name for p in installed if p.name not in names})
+        names = names + cuda
         checking = args.check or args.dry_run
         available = zypper.available(names,arch) if checking else []
         result = analyze(names,installed,available)
@@ -91,13 +99,24 @@ def main(argv=None):
                 'common':[fmt(v) for v in result.common], 'newer':[fmt(v) for v in result.newer],
                 'missing_by_version':missing,'missing_repository_packages':list(result.missing_available),
                 'installation_approved':False}
+        hits = lock_hits(names, data['lock_names'])
+        issues = {fmt(v): conflicts(names, available, v) for v in versions if v > current}
+        blockers = [f'{n}: not installed' for n in result.missing_installed]
+        if not result.consistent:
+            blockers.extend(f'{p.name}: installed {p.edition}' for p in installed)
+        if checking and result.newer:
+            blockers.extend(issues[fmt(result.newer[0])])
+            if hits is None:
+                blockers.append('Unknown lock format or lock query failed')
+        data.update(lock_matches=hits, candidate_issues=issues, blockers=blockers,
+                    cuda_driver_packages=cuda, missing_installed=list(result.missing_installed))
         if args.verbose:
             data['available'] = [asdict(p) for p in available]
         code = 0 if result.consistent else 2
         if args.dry_run:
             data['simulation'] = {'status':'no newer candidate'}
-            if not result.consistent or locks is None:
-                data['simulation'] = {'status':'blocked: inconsistent inventory or unknown locks'}
+            if blockers or hits is None:
+                data['simulation'] = {'status':'blocked', 'reason': '; '.join(blockers) or 'Unknown locks'}
                 code = 4
             elif result.newer:
                 try:
@@ -111,10 +130,14 @@ def main(argv=None):
             decision = 'BLOCKED: installed group inconsistent or incomplete'
         elif not checking:
             decision = 'NOT CHECKED: status only'
+        elif blockers:
+            decision = 'BLOCKED: see diagnostics'
         elif not result.newer:
             decision = 'NO UPDATE: no newer complete package group'
         else:
             decision = 'NOT APPROVED: candidate requires further validation'
+        if args.dry_run and code == 4:
+            decision = 'BLOCKED: simulation failed or plan unverified'
         data['decision'] = decision
         if args.json:
             print(json.dumps(data,indent=2))
@@ -137,14 +160,20 @@ def main(argv=None):
             for error in k['errors']:
                 print('  ', error)
             print('Package locks:', 'UNKNOWN (inspect --json or zypper locks)' if data['lock_names'] is None else ', '.join(data['lock_names']) or 'none')
+            print('Additional CUDA driver packages:', ', '.join(cuda) or 'none')
+            for name, patterns in (hits or {}).items():
+                print('Possible lock:', name, '<-', ', '.join(patterns))
+            for reason in blockers:
+                print('Blocker:', reason)
             if checking:
                 print('Metadata:', 'refreshed' if args.refresh else 'cached; freshness not verified')
                 print('Latest available version:', fmt(versions[0]) if versions else 'none')
                 print('Latest complete version:', data['common'][0] if data['common'] else 'none')
                 print('Common versions:', ', '.join(data['common']) or 'none')
                 print('Newer candidates:', ', '.join(data['newer']) or 'none')
-                for version, absent in missing.items():
-                    print(version+' missing:', ', '.join(absent) or 'none')
+                for version, reasons in issues.items():
+                    for reason in reasons:
+                        print(version, reason)
             if args.dry_run:
                 print('Simulation:', {k:v for k,v in data['simulation'].items() if k!='xml'})
             print('Update decision:', decision)

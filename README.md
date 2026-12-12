@@ -1,4 +1,4 @@
-# safe-update 1.1.1
+# safe-update 1.2.0
 
 **Author of the initial implementation:** ChatGPT (OpenAI), AI-assisted software development.
 
@@ -62,3 +62,27 @@ Lock names are best-effort XML diagnostics; unknown formats remain UNKNOWN.
 No arguments prints help. JSON retains raw lock XML and installed package data.
 The 1.1.0 no-candidate path was tested on Leap 16.1; actual candidate solver
 validation and real lock XML parsing still require integration testing.
+
+## Version 1.2.0
+
+Run ./safe-update --check --verbose first. Use ./safe-update --dry-run --json
+to inspect a candidate with the current system locks. No lock is removed.
+Each lock can contain multiple names. lock_matches uses shell-style patterns
+on package names only. Version, repository and other constraints can change
+the actual effect. Zypper evaluates those during the simulation. Unrecognized
+lock inventories block simulation. The dry run never grants approval.
+
+Installed cuda-drivers and cuda-drivers-NNN RPMs of the profile architecture
+join the driver group automatically. This conservative policy requires the
+same normalized upstream version and checks numeric branch suffixes. It may
+exclude independently versioned metapackages. CUDA toolkit/runtime versions,
+other architectures and application compatibility are outside this check.
+Candidate issues list missing packages and competing editions or repositories.
+The highest complete candidate is checked without falling back on ambiguity.
+A partial newer set alone produces NO UPDATE and no solver call.
+Inspect missing_by_version even on exit 0. Solver discrepancies are in
+simulation.reasons. A command failure is reported in simulation.reason.
+
+Run PYTHONPATH=src python3 -m unittest discover -s tests -v from the source
+directory for offline tests. Future editions in tests/test_future.py are
+synthetic. Live verification on Leap 16.1 with a complete update is pending.

@@ -23,10 +23,11 @@ def run(args):
     return p.stdout
 
 def installed(names, arch):
+    import re
     rows = []
     for line in run(['rpm','-qa','--qf',r'%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}\n']).splitlines():
         n,e,a = line.split('\t')
-        if n in names and a == arch:
+        if (n in names or re.fullmatch(r'cuda-drivers(?:-[0-9]+)?', n)) and a == arch:
             rows.append(Package(n,e,a,'@System'))
     return rows
 

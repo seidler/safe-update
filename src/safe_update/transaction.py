@@ -43,5 +43,21 @@ def simulate(selected):
     args = ['zypper','--non-interactive','--no-refresh','--xmlout','install','--dry-run','--no-recommends']
     args += [f'{p.name}.{p.arch}={p.edition}' for p in selected]
     xml = run(args)
-    return {'exact_plan_match': validate(xml,selected), 'xml': xml,
+    matched = validate(xml, selected)
+    reasons = []
+    if not matched:
+        root = ET.fromstring(xml)
+        reasons = [''.join(m.itertext()).strip() for m in root.iter('message')
+                   if m.get('type') in ('error', 'warning')]
+        actual = {tuple(n.get(k, '') for k in ('name','edition','arch','repository'))
+                  for n in root.findall('.//install-summary/to-upgrade/solvable')}
+        expected = {(p.name,p.edition,p.arch,p.repository) for p in selected}
+        for label, rows in [('Missing upgrade', expected-actual), ('Unexpected upgrade', actual-expected)]:
+            reasons.extend(label + ': ' + ' '.join(row) for row in sorted(rows))
+        for section in root.findall('.//install-summary/*'):
+            if section.tag != 'to-upgrade':
+                reasons.append(section.tag + ': ' + ', '.join(n.get('name','?') for n in section))
+        if not reasons:
+            reasons.append('Unrecognized or duplicate solver records')
+    return {'exact_plan_match': matched, 'xml': xml, 'reasons': reasons,
             'installation_approved': False}

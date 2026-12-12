@@ -15,3 +15,9 @@
 - Three-state kernel diagnostics with errors, summary output and decision.
 - Best-effort lock names, help without arguments and regression tests.
 - No installation or lock bypass; solver and ABI limitations remain.
+
+## 1.2.0
+- Report possible lock matches, including multiple names per lock.
+- Include installed cuda-drivers and numeric branch metapackages for the profile architecture.
+- Explain missing and ambiguous candidates and solver plan deviations.
+- Add offline future-version scenarios.
