@@ -1,11 +1,23 @@
 """Read installed RPMs and cached repository metadata; never install packages."""
 import os
+import shutil
 import subprocess
 import xml.etree.ElementTree as ET
 from ..models import Package
 
+SYSTEM_PATH = '/usr/bin:/usr/sbin:/bin:/sbin'
+
+def executable(name):
+    """Resolve system tools without trusting the caller's PATH."""
+    if name not in ('rpm', 'zypper', 'modinfo'):
+        raise ValueError(f'Unsupported system tool: {name}')
+    path = shutil.which(name, path=SYSTEM_PATH)
+    if not path:
+        raise FileNotFoundError(f'{name} not found in {SYSTEM_PATH}')
+    return path
+
 def run(args):
-    p = subprocess.run(args, capture_output=True, text=True, timeout=180, env={**os.environ,'LC_ALL':'C'})
+    p = subprocess.run([executable(args[0]), *args[1:]], capture_output=True, text=True, timeout=180, env={**os.environ,'LC_ALL':'C','PATH':SYSTEM_PATH})
     if p.returncode:
         raise RuntimeError(f'{args[0]} exited {p.returncode}: {p.stderr[:500]}')
     return p.stdout

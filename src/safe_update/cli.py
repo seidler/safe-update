@@ -23,17 +23,35 @@ def config_path():
     return next(p for p in paths if p.is_file())
 
 def kernel_status():
-    result = {'loaded': None, 'on_disk': None, 'running_kernel': os.uname().release}
+    result = {'loaded': None, 'on_disk': None, 'running_kernel': os.uname().release, 'errors': []}
     try:
-        result['loaded'] = Path('/sys/module/nvidia/version').read_text().strip()
-    except OSError:
-        pass
+        result['loaded'] = Path('/sys/module/nvidia/version').read_text().strip() or None
+    except OSError as e:
+        result['errors'].append(f'Loaded module: {e}')
     try:
-        result['on_disk'] = zypper.run(['modinfo','-F','version','nvidia']).strip()
-    except (OSError, RuntimeError, subprocess.SubprocessError):
-        pass
-    result['match'] = bool(result['loaded'] and result['loaded'] == result['on_disk'])
+        result['on_disk'] = zypper.run(['modinfo','-k',result['running_kernel'],'-F','version','nvidia']).strip() or None
+    except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+        result['errors'].append(f'On-disk module: {e}')
+    known = bool(result['loaded'] and result['on_disk'])
+    result['match'] = result['loaded'] == result['on_disk'] if known else None
+    result['status'] = ('MATCH' if result['match'] else 'MISMATCH') if known else 'UNKNOWN'
     return result
+
+def lock_names(xml):
+    """Best-effort display only; never use this to authorize a transaction."""
+    if xml is None:
+        return None
+    root = ET.fromstring(xml)
+    if any(m.get('type') in ('error','warning') for m in root.iter('message')):
+        return None
+    lists = list(root.iter('lock-list')) + list(root.iter('locks'))
+    if not lists:
+        return None
+    entries = [n for listing in lists for n in listing.findall('lock')]
+    names = [n.get('name') or n.findtext('name') for n in entries]
+    if any(not n for n in names) or (not entries and any(list(x) for x in lists)):
+        return None
+    return sorted(set(names))
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Read-only package consistency checker')
@@ -45,6 +63,9 @@ def main(argv=None):
     parser.add_argument('--verbose',action='store_true')
     parser.add_argument('--json',action='store_true')
     parser.add_argument('--refresh',action='store_true',help='Explicitly refresh repository metadata (requires root)')
+    if not (sys.argv[1:] if argv is None else argv):
+        parser.print_help()
+        return 0
     args = parser.parse_args(argv)
     try:
         cfg = load(args.config or config_path())
@@ -66,7 +87,7 @@ def main(argv=None):
         except (OSError,RuntimeError,ET.ParseError,subprocess.SubprocessError):
             locks = None
         data = {'group':cfg['name'],'installed':[asdict(p) for p in installed], 'consistent':result.consistent,
-                'kernel':kernel_status(),'locks_xml':locks,'metadata_refreshed':args.refresh,
+                'kernel':kernel_status(),'locks_xml':locks,'lock_names':lock_names(locks),'metadata_refreshed':args.refresh,
                 'common':[fmt(v) for v in result.common], 'newer':[fmt(v) for v in result.newer],
                 'missing_by_version':missing,'missing_repository_packages':list(result.missing_available),
                 'installation_approved':False}
@@ -86,26 +107,47 @@ def main(argv=None):
                 except (ValueError,RuntimeError,ET.ParseError,OSError,subprocess.SubprocessError) as e:
                     data['simulation'] = {'status':'blocked','reason':str(e)}
                     code = 4
+        if not result.consistent:
+            decision = 'BLOCKED: installed group inconsistent or incomplete'
+        elif not checking:
+            decision = 'NOT CHECKED: status only'
+        elif not result.newer:
+            decision = 'NO UPDATE: no newer complete package group'
+        else:
+            decision = 'NOT APPROVED: candidate requires further validation'
+        data['decision'] = decision
         if args.json:
             print(json.dumps(data,indent=2))
         else:
             print('Group:',cfg['name'])
             for name in names:
-                print(name+':', ', '.join(p.edition for p in installed if p.name==name) or 'MISSING')
+                if args.verbose:
+                    print(name+':', ', '.join(p.edition for p in installed if p.name==name) or 'MISSING')
                 if args.verbose:
                     for p in sorted((p for p in available if p.name==name),key=lambda p:p.version,reverse=True):
                         print('  ',p.edition,p.repository)
             print('Installed versions:', 'consistent' if result.consistent else 'INCONSISTENT OR INCOMPLETE')
-            print('Kernel:',data['kernel'])
-            print('Locks XML:', 'available (use --json to inspect)' if locks is not None else 'UNKNOWN')
+            print('Installed packages:', f'{len(set(p.name for p in installed))}/{len(names)}')
+            print('Installed version:', ', '.join(fmt(v) for v in sorted({p.version for p in installed})) or 'UNKNOWN')
+            k = data['kernel']
+            print('Running kernel:', k['running_kernel'])
+            print('Loaded kernel module:', k['loaded'] or 'UNKNOWN')
+            print('On-disk kernel module:', k['on_disk'] or 'UNKNOWN')
+            print('Kernel module status:', k['status'])
+            for error in k['errors']:
+                print('  ', error)
+            print('Package locks:', 'UNKNOWN (inspect --json or zypper locks)' if data['lock_names'] is None else ', '.join(data['lock_names']) or 'none')
             if checking:
                 print('Metadata:', 'refreshed' if args.refresh else 'cached; freshness not verified')
+                print('Latest available version:', fmt(versions[0]) if versions else 'none')
+                print('Latest complete version:', data['common'][0] if data['common'] else 'none')
                 print('Common versions:', ', '.join(data['common']) or 'none')
                 print('Newer candidates:', ', '.join(data['newer']) or 'none')
                 for version, absent in missing.items():
                     print(version+' missing:', ', '.join(absent) or 'none')
             if args.dry_run:
                 print('Simulation:', {k:v for k,v in data['simulation'].items() if k!='xml'})
+            print('Update decision:', decision)
             print('No installation approval: kernel ABI, vendor and locks not fully validated.')
         return code
     except (OSError,ValueError,RuntimeError,KeyError,TypeError,ET.ParseError,subprocess.SubprocessError) as e:

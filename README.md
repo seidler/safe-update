@@ -1,4 +1,4 @@
-# safe-update 1.1.0
+# safe-update 1.1.1
 
 **Author of the initial implementation:** ChatGPT (OpenAI), AI-assisted software development.
 
@@ -52,3 +52,13 @@ structures are rejected. No kernel ABI or installed vendor validation is provide
 The locks XML is captured for inspection, not interpreted as authorization.
 Exit 4 means simulation blocked or exact plan not verified; 0 never authorizes
 installation. A no-candidate dry-run does not invoke the solver.
+
+## Version 1.1.1
+
+System tools use a fixed system PATH. Kernel diagnostics distinguish MATCH,
+MISMATCH and UNKNOWN; a version match is not ABI validation. Default output
+summarizes installed packages; --verbose restores individual package details.
+Lock names are best-effort XML diagnostics; unknown formats remain UNKNOWN.
+No arguments prints help. JSON retains raw lock XML and installed package data.
+The 1.1.0 no-candidate path was tested on Leap 16.1; actual candidate solver
+validation and real lock XML parsing still require integration testing.

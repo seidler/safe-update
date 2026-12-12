@@ -9,3 +9,9 @@
 - Kernel diagnostics, raw lock XML, JSON and missing-package reports.
 - Conservative dry-run with exact candidate matching; no lock bypass.
 - Experimental solver XML validation; no installation approval.
+
+## 1.1.1
+- Fixed system tool search path and explicit running-kernel lookup.
+- Three-state kernel diagnostics with errors, summary output and decision.
+- Best-effort lock names, help without arguments and regression tests.
+- No installation or lock bypass; solver and ABI limitations remain.
