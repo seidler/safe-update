@@ -1,0 +1,37 @@
+"""Read installed RPMs and cached repository metadata; never install packages."""
+import os
+import subprocess
+import xml.etree.ElementTree as ET
+from ..models import Package
+
+def run(args):
+    p = subprocess.run(args, capture_output=True, text=True, timeout=180, env={**os.environ,'LC_ALL':'C'})
+    if p.returncode:
+        raise RuntimeError(f'{args[0]} exited {p.returncode}: {p.stderr[:500]}')
+    return p.stdout
+
+def installed(names, arch):
+    rows = []
+    for line in run(['rpm','-qa','--qf',r'%{NAME}\t%{VERSION}-%{RELEASE}\t%{ARCH}\n']).splitlines():
+        n,e,a = line.split('\t')
+        if n in names and a == arch:
+            rows.append(Package(n,e,a,'@System'))
+    return rows
+
+def parse_search(xml,names,arch):
+    root = ET.fromstring(xml)
+    lists = root.findall('.//solvable-list')
+    if not lists or any(m.get('type') in ('error','warning') for m in root.iter('message')):
+        raise ValueError('Missing search results or zypper warning/error')
+    rows = []
+    for listing in lists:
+        for n in listing.findall('solvable'):
+            if n.get('name') not in names or n.get('kind') != 'package' or n.get('arch') != arch:
+                continue
+            repo = n.attrib['repository']
+            if repo not in ('@System','(System Packages)','System Packages'):
+                rows.append(Package(n.attrib['name'],n.attrib['edition'],arch,repo))
+    return rows
+
+def available(names,arch):
+    return parse_search(run(['zypper','--non-interactive','--no-refresh','--xmlout','search','--details','--match-exact','--type','package',*names]),names,arch)

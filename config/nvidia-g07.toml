@@ -1,0 +1,18 @@
+[group]
+name = "NVIDIA G07"
+architecture = "x86_64"
+packages = [
+ "nvidia-open-driver-G07-signed-kmp-default",
+ "nvidia-open-driver-G07-signed-kmp-meta",
+ "nvidia-userspace-meta-G07",
+ "nvidia-common-G07",
+ "nvidia-compute-G07",
+ "nvidia-compute-utils-G07",
+ "nvidia-gl-G07",
+ "nvidia-video-G07",
+ "libnvidia-gpucomp",
+ "libnvidia-cfg",
+ "libnvidia-ml",
+ "nvidia-persistenced",
+ "nvidia-modprobe",
+]
