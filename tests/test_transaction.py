@@ -38,4 +38,4 @@ class TransactionTests(unittest.TestCase):
             link = Path(d)/'launcher'
             link.symlink_to(launcher)
             for path in (launcher,link):
-                self.assertEqual(subprocess.check_output([str(path),'--version'],cwd=d,text=True).strip(),'1.3.0')
+                self.assertEqual(subprocess.check_output([str(path),'--version'],cwd=d,text=True).strip(),'1.4.0')

@@ -26,3 +26,7 @@
 
 - Add conservative KMP target, repository allowlist and NVML diagnostics.
 - Preserve locks and read-only solver simulation.
+
+## 1.4.0
+- Resolve repository aliases conservatively; rank same-source RPM releases using rpm bindings.
+- Distinguish missing KMP, add compact candidate output and NVML runtime probe.

@@ -1,4 +1,4 @@
-# safe-update 1.3.0
+# safe-update 1.4.0
 
 **Author of the initial implementation:** ChatGPT (OpenAI), AI-assisted software development.
 
@@ -101,3 +101,6 @@ state blocks NVIDIA simulation. Existing locks remain intact. Meta dependencies
 are checked only indirectly by the existing solver simulation; kernel updates,
 CUDA toolkit compatibility and repository signatures require separate verification.
 No automatic approval or lock removal is implemented. Offline synthetic tests only.
+
+## Version 1.4.0
+Repository display names are resolved to unique aliases using the XML repository inventory. Unknown identities are blocked by the allowlist. For the tested Leap setup, after verifying URLs, use `allowed_repositories = ["NVIDIA", "openSUSE:repo-oss"]`. The default remains empty. Same-repository releases are ranked using the system Python rpm bindings (python3-rpm); without them ambiguity remains. Different repositories and KMP targets remain ambiguous. Runtime NVML is checked with nvidia-smi. Cached metadata age, per-package repository rules, signatures and ABI are not yet verified. No installation approval.

@@ -1,5 +1,6 @@
 """Conservative simulation. No lock bypass and no installation approval."""
 import re
+from .selection import choices_for
 import xml.etree.ElementTree as ET
 from .backends.zypper import run
 
@@ -7,7 +8,7 @@ def plan(names, available, version):
     """Require unambiguous exact editions and repositories; never guess."""
     selected = []
     for name in names:
-        choices = set(p for p in available if p.name == name and p.version == version)
+        choices = choices_for(name, available, version)
         if len(choices) != 1:
             raise ValueError(f'{name}: {len(choices)} candidate records; exact selection ambiguous')
         p = choices.pop()

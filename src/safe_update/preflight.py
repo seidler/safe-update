@@ -1,6 +1,7 @@
 """Explain candidate and lock conflicts without changing the solver state."""
 from fnmatch import fnmatchcase
 import re
+from .selection import choices_for
 
 
 def lock_hits(names, patterns):
@@ -15,8 +16,7 @@ def lock_hits(names, patterns):
 def conflicts(names, available, version):
     problems = []
     for name in names:
-        choices = sorted({(p.edition, p.repository) for p in available
-                          if p.name == name and p.version == version})
+        choices = sorted({(p.edition, p.repository) for p in choices_for(name, available, version)})
         if not choices:
             problems.append(f'{name}: missing')
         elif len(choices) > 1:

@@ -9,7 +9,7 @@ SYSTEM_PATH = '/usr/bin:/usr/sbin:/bin:/sbin'
 
 def executable(name):
     """Resolve system tools without trusting the caller's PATH."""
-    if name not in ('rpm', 'zypper', 'modinfo'):
+    if name not in ('rpm', 'zypper', 'modinfo', 'nvidia-smi'):
         raise ValueError(f'Unsupported system tool: {name}')
     path = shutil.which(name, path=SYSTEM_PATH)
     if not path:
@@ -48,3 +48,30 @@ def parse_search(xml,names,arch):
 
 def available(names,arch):
     return parse_search(run(['zypper','--non-interactive','--no-refresh','--xmlout','search','--details','--match-exact','--type','package',*names]),names,arch)
+
+
+def repository_aliases(xml):
+    """Map unique display names to aliases; reject ambiguous identities."""
+    root = ET.fromstring(xml)
+    if any(m.get('type') in ('error','warning') for m in root.iter('message')):
+        raise ValueError('Repository inventory warning/error')
+    rows = [dict(n.attrib) for n in root.iter('repo') if n.get('alias')]
+    mapping = {}
+    for row in rows:
+        for key in {row['alias'], row.get('name', row['alias'])}:
+            mapping.setdefault(key, set()).add(row['alias'])
+    return {k: next(iter(v)) for k,v in mapping.items() if len(v)==1}, rows
+
+
+def resolve_repositories(packages, mapping):
+    from dataclasses import replace
+    return [replace(p, repository=mapping.get(p.repository, 'UNRESOLVED:'+p.repository)) for p in packages]
+
+
+def nvml_runtime():
+    try:
+        output = run(['nvidia-smi','--query-gpu=driver_version','--format=csv,noheader'])
+        versions = sorted(set(x.strip() for x in output.splitlines() if x.strip()))
+        return {'status':'OK' if versions else 'UNKNOWN', 'versions':versions}
+    except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+        return {'status':'FAILED', 'error':str(e)}

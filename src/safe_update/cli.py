@@ -86,6 +86,13 @@ def main(argv=None):
         names = names + cuda
         checking = args.check or args.dry_run
         available = zypper.available(names,arch) if checking else []
+        repositories = []
+        if checking and KMP in names:
+            try:
+                mapping, repositories = zypper.repository_aliases(zypper.run(['zypper','--non-interactive','--no-refresh','--xmlout','repos','--details']))
+            except (OSError, RuntimeError, ValueError, ET.ParseError, subprocess.SubprocessError):
+                mapping = {}
+            available = zypper.resolve_repositories(available, mapping)
         result = analyze(names,installed,available)
         versions = sorted({p.version for p in available},reverse=True)
         current = max((p.version for p in installed),default=())
@@ -105,6 +112,12 @@ def main(argv=None):
                                  cfg.get('allowed_repositories', []))
                   for v in versions if v > current} if KMP in names else {}
         data['candidate_policy'] = policy
+        data['repositories'] = repositories
+        if KMP in names:
+            data['nvml_runtime'] = zypper.nvml_runtime()
+            runtime = data['nvml_runtime']
+            if runtime['status'] != 'OK' or runtime.get('versions') != [data['kernel'].get('loaded')]:
+                data['nvml_status'] = 'RUNTIME NOT VERIFIED' if data['nvml_status'] == 'MATCH' else data['nvml_status']
         hits = lock_hits(names, data['lock_names'])
         issues = {fmt(v): conflicts(names, available, v) for v in versions if v > current}
         blockers = [f'{n}: not installed' for n in result.missing_installed]
@@ -170,6 +183,8 @@ def main(argv=None):
             print('On-disk kernel module:', k['on_disk'] or 'UNKNOWN')
             print('Kernel module status:', k['status'])
             print('NVML status:', data['nvml_status'])
+            if 'nvml_runtime' in data:
+                print('NVML runtime:', data['nvml_runtime'])
             for error in k['errors']:
                 print('  ', error)
             print('Package locks:', 'UNKNOWN (inspect --json or zypper locks)' if data['lock_names'] is None else ', '.join(data['lock_names']) or 'none')
@@ -185,10 +200,13 @@ def main(argv=None):
                 print('Common versions:', ', '.join(data['common']) or 'none')
                 print('Newer candidates:', ', '.join(data['newer']) or 'none')
                 for version, details in policy.items():
-                    print(version, details)
+                    print(f"{version:15} {len(names)-len(details['missing'])}/{len(names)} packages  " + ", ".join(details['statuses']))
+                    if args.verbose:
+                        print("  ", details)
                 for version, reasons in issues.items():
                     for reason in reasons:
-                        print(version, reason)
+                        if args.verbose:
+                            print(version, reason)
             if args.dry_run:
                 print('Simulation:', {k:v for k,v in data['simulation'].items() if k!='xml'})
             print('Update decision:', decision)
