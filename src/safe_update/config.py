@@ -8,4 +8,7 @@ def load(path):
         raise ValueError('Invalid package names')
     if group['architecture'] not in ('x86_64','aarch64','i586'):
         raise ValueError('Unsupported architecture')
+    repos = group.get("allowed_repositories", [])
+    if not isinstance(repos, list) or any(not isinstance(r, str) or not r.strip() for r in repos):
+        raise ValueError("Invalid repository allowlist")
     return group

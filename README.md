@@ -1,4 +1,4 @@
-# safe-update 1.2.0
+# safe-update 1.3.0
 
 **Author of the initial implementation:** ChatGPT (OpenAI), AI-assisted software development.
 
@@ -86,3 +86,18 @@ simulation.reasons. A command failure is reported in simulation.reason.
 Run PYTHONPATH=src python3 -m unittest discover -s tests -v from the source
 directory for offline tests. Future editions in tests/test_future.py are
 synthetic. Live verification on Leap 16.1 with a complete update is pending.
+
+## Version 1.3.0
+
+Candidate diagnostics now distinguish incomplete sets, repositories outside an
+explicit local alias allowlist, and KMP build targets differing from the running
+kernel. Configure `allowed_repositories` only after inspecting `zypper lr -u`;
+the default empty list blocks NVIDIA simulation. Aliases alone do not authenticate
+repository origin. KMP edition parsing is a conservative build-target comparison,
+not a kernel ABI or signature check. A different target may still be ABI-compatible.
+NVML compares installed libnvidia-ml RPM versions with the loaded module; it does
+not inspect the actual dynamically loaded library. Unknown or mismatched module
+state blocks NVIDIA simulation. Existing locks remain intact. Meta dependencies
+are checked only indirectly by the existing solver simulation; kernel updates,
+CUDA toolkit compatibility and repository signatures require separate verification.
+No automatic approval or lock removal is implemented. Offline synthetic tests only.

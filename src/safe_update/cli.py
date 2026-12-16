@@ -13,6 +13,7 @@ from .consistency import analyze
 from .backends import zypper
 from .preflight import conflicts, lock_hits
 from .transaction import plan, simulate
+from .policy import assess, nvml_status, KMP
 
 def fmt(v):
     return '.'.join(str(n).zfill(2) if i == 2 else str(n) for i,n in enumerate(v))
@@ -99,6 +100,11 @@ def main(argv=None):
                 'common':[fmt(v) for v in result.common], 'newer':[fmt(v) for v in result.newer],
                 'missing_by_version':missing,'missing_repository_packages':list(result.missing_available),
                 'installation_approved':False}
+        data['nvml_status'] = nvml_status(installed, data['kernel'].get('loaded'))
+        policy = {fmt(v): assess(names, available, v, data['kernel'].get('running_kernel'),
+                                 cfg.get('allowed_repositories', []))
+                  for v in versions if v > current} if KMP in names else {}
+        data['candidate_policy'] = policy
         hits = lock_hits(names, data['lock_names'])
         issues = {fmt(v): conflicts(names, available, v) for v in versions if v > current}
         blockers = [f'{n}: not installed' for n in result.missing_installed]
@@ -106,6 +112,12 @@ def main(argv=None):
             blockers.extend(f'{p.name}: installed {p.edition}' for p in installed)
         if checking and result.newer:
             blockers.extend(issues[fmt(result.newer[0])])
+            if KMP in names:
+                blockers.extend(s for s in policy[fmt(result.newer[0])]['statuses'] if s != 'CONSISTENT CANDIDATE')
+                if data['nvml_status'] != 'MATCH':
+                    blockers.append('NVML: ' + data['nvml_status'])
+                if data['kernel'].get('status') != 'MATCH':
+                    blockers.append('Loaded/on-disk module not verified')
             if hits is None:
                 blockers.append('Unknown lock format or lock query failed')
         data.update(lock_matches=hits, candidate_issues=issues, blockers=blockers,
@@ -157,6 +169,7 @@ def main(argv=None):
             print('Loaded kernel module:', k['loaded'] or 'UNKNOWN')
             print('On-disk kernel module:', k['on_disk'] or 'UNKNOWN')
             print('Kernel module status:', k['status'])
+            print('NVML status:', data['nvml_status'])
             for error in k['errors']:
                 print('  ', error)
             print('Package locks:', 'UNKNOWN (inspect --json or zypper locks)' if data['lock_names'] is None else ', '.join(data['lock_names']) or 'none')
@@ -171,6 +184,8 @@ def main(argv=None):
                 print('Latest complete version:', data['common'][0] if data['common'] else 'none')
                 print('Common versions:', ', '.join(data['common']) or 'none')
                 print('Newer candidates:', ', '.join(data['newer']) or 'none')
+                for version, details in policy.items():
+                    print(version, details)
                 for version, reasons in issues.items():
                     for reason in reasons:
                         print(version, reason)

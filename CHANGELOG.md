@@ -21,3 +21,8 @@
 - Include installed cuda-drivers and numeric branch metapackages for the profile architecture.
 - Explain missing and ambiguous candidates and solver plan deviations.
 - Add offline future-version scenarios.
+
+## 1.3.0
+
+- Add conservative KMP target, repository allowlist and NVML diagnostics.
+- Preserve locks and read-only solver simulation.

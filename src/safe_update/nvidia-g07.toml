@@ -1,6 +1,8 @@
 [group]
 name = "NVIDIA G07"
 architecture = "x86_64"
+# Exact local repository aliases; empty means no repository is trusted.
+allowed_repositories = []
 packages = [
  "nvidia-open-driver-G07-signed-kmp-default",
  "nvidia-open-driver-G07-signed-kmp-meta",
